@@ -53,23 +53,22 @@ function defSettings(){return{
  af:[{on:false,name:'',print:true},{on:false,name:'',print:true},{on:false,name:'',print:true},{on:false,name:'',print:true,fmt:'dd/mm/yy'}],loyalty:false,
  itemOn:true,sells:'Product/Service',barcode:false,stockMaint:true,manufacturing:false,lowDialog:true,itemUnit:true,defUnit:false,itemCat:true,partyRate:false,itemDesc:false,itemTax:true,itemDisc:true,updSale:false,qtyDec:2,wholesale:false,
  mrp:false,mrpTax:false,mrpName:'MRP',serial:false,serialName:'Serial No.',batch:false,batchName:'Batch No.',exp:false,expName:'Exp. Date',expFmt:'mm/yy',mfg:false,mfgName:'Mfg. Date',mfgFmt:'dd/mm/yy',model:false,modelName:'Model No.',size:false,sizeName:'Size',custom:[],
- svcOn:true,svcDays:7,svcMsg:'Hi {name}, your {plan} membership at {firm} expires on {date}. Renew now to keep training!',svcDue:true,
  acct:true,journal:true,gstrErr:true,multiCur:false,
  msgVia:'wa',msgParty:true,msgUpdate:false,msgSelf:false,msgLink:true,msgBal:false,msgPay:false,msgHead:'Thanks for your purchase with us!!',msgFoot:'',autoMsg:{sale:true,purchase:true,salereturn:true,purchasereturn:true,payin:true,payout:true,saleorder:true,purchaseorder:false,estimate:false,proforma:false,challan:false,cancel:true},
- print:defPrint(),widgets:{expiring:true,checkin:true,low:false},billing:'Cash'}}
+ print:defPrint(),widgets:{low:true},billing:'Cash'}}
 const TAXES=()=>[['None',0],['GST@0%',0],['GST@0.25%',.25],['GST@3%',3],['GST@5%',5],['GST@12%',12],['GST@18%',18],['GST@28%',28],['IGST@18%',18]].map(([name,rate])=>({id:uid(),name,rate}));
 function seed(){
- const fid=uid(),tx=TAXES(),g=tx.find(t=>t.name=='GST@18%'),mk=(n,d,p)=>({id:uid(),type:'service',name:n,planDays:d,sale:p,saleTax:'without',buy:0,taxId:g.id,gst:18,unit:'MONTHS',cat:'Memberships',code:'',stock:0,min:0,hsn:'999723'});
- return{v:2,firmId:fid,firms:[{id:fid,name:'My Gym',phone:'',email:'',address:'',gstin:'',state:'',logo:'',sign:'',upi:'',terms:'Membership fees are non-refundable and non-transferable.'}],settings:defSettings(),
- parties:[],items:[mk('Monthly Membership',30,1500),mk('Quarterly Membership',90,4000),mk('Half-yearly Membership',180,7000),mk('Annual Membership',365,12000),
-  {id:uid(),type:'service',name:'Personal Training Session',planDays:0,sale:500,saleTax:'without',buy:0,taxId:g.id,gst:18,unit:'SESSION',cat:'Training',code:'',stock:0,min:0,hsn:'999723'},
-  {id:uid(),type:'product',name:'Protein Powder 1kg',planDays:0,sale:5000,saleTax:'with',buy:4500,buyTax:'without',taxId:g.id,gst:18,unit:'NUMBERS',cat:'Supplements',code:'38650585118',stock:10,openQty:10,min:3,atPrice:4500,hsn:'2106'},
-  {id:uid(),type:'product',name:'Shaker Bottle',planDays:0,sale:350,saleTax:'without',buy:200,taxId:g.id,gst:18,unit:'NUMBERS',cat:'Accessories',code:'10020030040',stock:25,openQty:25,min:5,atPrice:200,hsn:'3924'}],
- cats:['Memberships','Training','Supplements','Accessories'],units:['NUMBERS|Nos','KILOGRAMS|Kg','GRAMS|Gm','LITRE|Ltr','PACKS|Pac','BOTTLES|Btl','BOX|Box','MONTHS|Mth','DAYS|Day','SESSION|Ses'].map(s=>({id:uid(),name:s.split('|')[0],short:s.split('|')[1]})),unitConv:[],
- taxes:tx,txns:[],banks:[],bankTx:[],payTypes:['Cash','UPI','Card','Cheque'],expCats:['Rent','Electricity','Salaries','Equipment','Maintenance','Marketing','Water','Other'],memberships:[],attendance:[],stockLog:[],seq:{},audit:[],cheques:{},groups:['Regular','Premium','Corporate']}}
+ const fid=uid(),tx=TAXES(),g=tx.find(t=>t.name=='GST@18%'),mk=(name,cat,sale,buy,stock,code,hsn)=>({id:uid(),type:'product',name,sale,saleTax:'with',buy,buyTax:'without',taxId:g.id,gst:18,unit:'NUMBERS',cat,code,stock,openQty:stock,min:5,atPrice:buy,hsn});
+ return{v:2,firmId:fid,firms:[{id:fid,name:'My Store',phone:'',email:'',address:'',gstin:'',state:'',logo:'',sign:'',upi:'',terms:'Thank you for doing business with us!'}],settings:defSettings(),
+ parties:[],items:[mk('Protein Powder 1kg','Supplements',5000,4500,10,'38650585118','2106'),mk('Shaker Bottle','Accessories',350,200,25,'10020030040','3924')],
+ cats:['Supplements','Accessories','Equipment','Apparel'],units:['NUMBERS|Nos','KILOGRAMS|Kg','GRAMS|Gm','LITRE|Ltr','PACKS|Pac','BOTTLES|Btl','BOX|Box','PAIRS|Pr'].map(s=>({id:uid(),name:s.split('|')[0],short:s.split('|')[1]})),unitConv:[],
+ taxes:tx,txns:[],banks:[],bankTx:[],payTypes:['Cash','UPI','Card','Cheque'],expCats:['Rent','Electricity','Salaries','Equipment','Maintenance','Marketing','Water','Other'],stockLog:[],seq:{},audit:[],cheques:{},groups:['Regular','Premium','Corporate']}}
 let db;try{db=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
 if(!db||db.v!=2)db=seed();
 if(!db.settings.prefMig){const D=PREFIXES(),P=db.settings.prefix;for(const k in D)if(!P[k])P[k]=D[k];db.settings.prefMig=true}
+if(!db.settings.storeMig){const used=new Set(db.txns.flatMap(t=>(t.lines||[]).map(l=>l.itemId)));db.items=db.items.filter(i=>used.has(i.id)||!(i.planDays>0||i.name=='Personal Training Session'));db.parties.forEach(p=>{if(p.type=='member')p.type='customer'});db.firms.forEach(f=>{if(f.name=='My Gym')f.name='My Store';if(f.terms=='Membership fees are non-refundable and non-transferable.')f.terms='Thank you for doing business with us!'});db.cats=db.cats.filter(c=>!['Memberships','Training'].includes(c)||db.items.some(i=>i.cat==c));db.settings.widgets={low:true};delete db.offer;db.settings.storeMig=true}
+/* a shop sells no memberships or gym services: drop those items (bills keep their own copy of name and price) */
+if(!db.settings.noGymItems){const gym=['Personal Training Session','Day Pass','Admission Fee'];db.items=db.items.filter(i=>!(i.planDays>0||(i.type=='service'&&gym.includes(i.name))));db.cats=db.cats.filter(c=>!['Memberships','Training'].includes(c)||db.items.some(i=>i.cat==c));delete db.memberships;delete db.attendance;db.settings.noGymItems=true}
 const S=()=>db.settings;
 let _FM=null;const save=()=>{_FM=null;try{localStorage.setItem(LS,JSON.stringify(db))}catch(e){}};
 const log=m=>{if(S().audit){db.audit.push({t:new Date().toISOString(),m});if(db.audit.length>500)db.audit.shift()}};
@@ -92,10 +91,6 @@ const recvdD=t=>recvd(t)+(fifo()[t.id]||0);
 const recvd=t=>num(t.paid)+sum(db.txns.filter(x=>x.linked&&x.linked.some(l=>l.id==t.id)),x=>x.linked.filter(l=>l.id==t.id).reduce((s,l)=>s+num(l.amt),0));
 function pbal(p){let b=(p.openType=='pay'?-1:1)*num(p.opening);
  for(const t of db.txns){if(t.partyId!=p.id)continue;if(isDoc(t))b+=SIGN[t.type]*(num(t.total)-num(t.paid));else if(t.type=='payin')b-=num(t.total);else if(t.type=='payout')b+=num(t.total)}return b}
-function mStatus(p){const t=today(),ms=db.memberships.filter(x=>x.partyId==p.id);if(!ms.length)return{k:'none',t:'No plan'};
- const last=ms.reduce((a,b)=>b.end>a.end?b:a);if(last.end<t)return{k:'expired',t:'Expired',end:last.end,plan:last.plan};
- const d=daysBetween(t,last.end);return d<=S().svcDays?{k:'soon',t:d?`Expires in ${d}d`:'Expires today',end:last.end,plan:last.plan}:{k:'active',t:'Active',end:last.end,plan:last.plan}}
-const badge=s=>`<span class="badge b-${s.k}">${s.t}</span>`;
 const wa=(p,text)=>{let d=(p.phone||'').replace(/\D/g,'');if(d.length<=10)d='91'+d;return`https://wa.me/${d}?text=${encodeURIComponent(text)}`};
 const fill=(s,o)=>s.replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
 function modeBalance(name){let b=0,mv=[];
@@ -155,12 +150,9 @@ function setPath(o,p,v){const k=p.split('.');const l=k.pop();const t=k.reduce((a
 /* ================= navigation / shell ================= */
 const NAV=()=>{const s=S();return[
  {id:'home',ic:'home',t:'Home'},
- {id:'parties',ic:'users',t:'Parties',sub:[['parties','Party Details','party'],['grow/wa','Whatsapp Connect']]},
- {id:'gym',ic:'dumb',t:'Gym',sub:[['memberships','Memberships'],['attendance','Check-in / Attendance'],['grow/renew','Renewals Due']]},
  {id:'items',ic:'bag',t:'Items',plus:'item',go:'items'},
  {id:'sale',ic:'file',t:'Sale',sub:[['sale','Sale Invoices','sale'],s.modEstimate&&['estimate','Estimate/ Quotation','estimate'],s.modProforma&&['proforma','Proforma Invoice','proforma'],['payin','Payment-In','payin'],s.modOrder&&['saleorder','Sale Order','saleorder'],s.modChallan&&['challan','Delivery Challan','challan'],['salereturn','Sale Return/ Credit Note','salereturn'],['pos','POS']].filter(Boolean)},
  {id:'purchase',ic:'cart',t:'Purchase & Expense',sub:[['purchase','Purchase Bills','purchase'],['payout','Payment-Out','payout'],['expense','Expenses','expense'],s.modOrder&&['purchaseorder','Purchase Order','purchaseorder'],['purchasereturn','Purchase Return/ Debit Note','purchasereturn']].filter(Boolean)},
- {id:'grow',ic:'trend',t:'Grow Your Business',sub:[['grow/offer','Send Offers (Bulk Message)'],['grow/due','Payment Reminders'],['grow/renew','Membership Renewals']]},
  {id:'cash',ic:'bank',t:'Cash & Bank',sub:[['banks','Bank Accounts'],['cashinhand','Cash In Hand'],['cheques','Cheques']]},
  {id:'reports',ic:'chart',t:'Reports',go:'reports'},
  {id:'sync',ic:'sync',t:'Sync, Share & Backup',sub:[['backup','Backup & Restore'],['backup/auto','Auto Backup'],['backup/audit','Audit Trail']]},
@@ -186,7 +178,7 @@ function render(){
  SC.forEach(([sel,y])=>{const e=document.querySelector(sel);if(e)e.scrollTop=y});
 }
 function shell(r){
- $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span><span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Switch / add firm','firmMenu(event)'],['Backup now','backupNow()'],['Lock app','lockApp()']])" data-dd>Company</span><span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing, stock, memberships and attendance for your gym. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
+ $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span><span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Switch / add firm','firmMenu(event)'],['Backup now','backupNow()'],['Lock app','lockApp()']])" data-dd>Company</span><span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
  const cur=r.pg=='sale'||r.pg=='purchase'?r.pg:r.pg;const N=NAV();
  let h=`<div class="omni" onclick="omni()">Open Anything (Ctrl+F)</div>`;
  N.forEach(n=>{
@@ -196,9 +188,9 @@ function shell(r){
   }else h+=`<div class="nv ${r.pg==n.id?'on':''}" onclick="nav('${n.go||n.id}')">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${n.plus?`<span class="pl" onclick="event.stopPropagation();PLUS['${n.plus}']()">${I('plus',18)}</span>`:''}</div>`});
  h+=`<div class="foot"><div class="firm" onclick="firmMenu(event)" data-dd><i>${esc(firm().name[0]||'G').toUpperCase()}</i><span style="flex:1">${esc(firm().name)}</span>${I('chevR',16)}</div></div>`;
  $('side').innerHTML=h;
- $('hdr').innerHTML=`<div class="biz"><b></b><input id="bizname" placeholder="Enter Business Name" value="${firm().name=='My Gym'?'':esc(firm().name)}" onchange="firm().name=this.value.trim()||'My Gym';save();render()"></div>
+ $('hdr').innerHTML=`<div class="biz"><b></b><input id="bizname" placeholder="Enter Business Name" value="${firm().name=='My Store'?'':esc(firm().name)}" onchange="firm().name=this.value.trim()||'My Store';save();render()"></div>
  <button class="pill p-red" onclick="newTxn('sale')">${I('plus',18)} Add Sale</button><button class="pill p-blue" onclick="newTxn('purchase')">${I('plus',18)} Add Purchase</button>
- <button class="round" data-dd onclick="menu(this,[['Add Party','partyForm()'],['Add Item','itemForm()'],['Payment-In','payForm(\\'payin\\')'],['Payment-Out','payForm(\\'payout\\')'],['Add Expense','payForm(\\'expense\\')'],['Check-in a member','nav(\\'attendance\\')'],['POS Bill','nav(\\'pos\\')']])">${I('plus',22)}</button><span style="border-left:1px solid #ddd;height:26px"></span>
+ <button class="round" data-dd onclick="menu(this,[['Add Item','itemForm()'],['Payment-In','payForm(\\'payin\\')'],['Payment-Out','payForm(\\'payout\\')'],['Add Expense','payForm(\\'expense\\')'],['POS Bill','nav(\\'pos\\')']])">${I('plus',22)}</button><span style="border-left:1px solid #ddd;height:26px"></span>
  <button class="ib" data-dd onclick="menu(this,[['Settings','nav(\\'settings\\')'],['Backup now','backupNow()'],['Lock app','lockApp()']])">${I('dots',22)}</button>`;
 }
 function firmMenu(e){const el=e.currentTarget||e.target;dd(el,db.firms.map(f=>`<div class="di" onmousedown="ddClose();db.firmId='${f.id}';save();render()"><span>${f.id==db.firmId?'✓ ':''}${esc(f.name)}</span></div>`).join('')+`<div class="di" style="color:var(--blue)" onmousedown="ddClose();addFirm()">+ Add new firm</div>`,230)}
@@ -206,14 +198,14 @@ function addFirm(){modal('Add Firm',fld('fn_name','Firm name *'),`<button class=
 function omni(){modal('Open Anything',`<input id="om" placeholder="Search parties, items, invoices, pages…" oninput="omniGo(this.value)" autofocus><div id="omr" style="margin-top:10px"></div>`,'');setTimeout(()=>$('om')&&$('om').focus(),50)}
 function omniOpen(h){closeModal();const m=h.match(/^(payin|payout|expense|income)\/edit\/(.+)$/);if(m)payForm(m[1],m[2]);else nav(h)}
 function omniGo(q){q=q.toLowerCase();if(!q){$('omr').innerHTML='';return}const res=[];
- [['Home','home'],['Parties','parties'],['Items','items'],['Sale Invoices','sale'],['POS','pos'],['Purchase Bills','purchase'],['Reports','reports'],['Settings','settings'],['Expenses','expense'],['Memberships','memberships'],['Attendance','attendance'],['Bank Accounts','banks']].forEach(([t,h])=>t.toLowerCase().includes(q)&&res.push([t,'Page',h]));
+ [['Home','home'],['Items','items'],['Sale Invoices','sale'],['POS','pos'],['Purchase Bills','purchase'],['Reports','reports'],['Settings','settings'],['Expenses','expense'],['Bank Accounts','banks']].forEach(([t,h])=>t.toLowerCase().includes(q)&&res.push([t,'Page',h]));
  db.parties.filter(p=>p.name.toLowerCase().includes(q)||(p.phone||'').includes(q)).slice(0,6).forEach(p=>res.push([p.name,'Party','parties/'+p.id]));
  db.items.filter(i=>i.name.toLowerCase().includes(q)||(i.code||'').includes(q)).slice(0,6).forEach(i=>res.push([i.name,'Item','items/'+i.id]));
  db.txns.filter(t=>(t.partyName||t.cat||'').toLowerCase().includes(q)||noOf(t).toLowerCase().includes(q)).slice(0,6).forEach(t=>res.push([`${TYPES[t.type].s} ${noOf(t)} – ${t.partyName||t.cat||''}`,'Txn',t.type+'/edit/'+t.id]));
  $('omr').innerHTML=res.map(([t,k,h])=>`<div class="di" style="padding:10px 4px;cursor:pointer;display:flex;justify-content:space-between;border-bottom:1px solid #eee" onclick="omniOpen('${h}')"><span>${esc(t)}</span><span class="mute">${k}</span></div>`).join('')||'<div class="empty">No results</div>'}
 const SC=[['Ctrl+F','Open anything'],['Ctrl+T','New bill (POS)'],['Ctrl+W','Close bill tab'],['Ctrl+P','Save & print (POS)'],['Ctrl+M','Other / credit payments (POS)'],['Ctrl+F (POS)','Full breakup'],['F2','Change quantity'],['F3','Item discount'],['F4','Remove item'],['F6','Change unit'],['F8','Additional charges'],['F9','Bill discount'],['F11','Search customer'],['F12','Remarks'],['Esc','Close dialog']];
 function shortcuts(){modal('Shortcuts',`<table class="tb">${SC.map(s=>`<tr><td><b>${s[0]}</b></td><td>${s[1]}</td></tr>`).join('')}</table>`,'','s')}
-function helpModal(){modal('Help',`<p><b>Getting started</b></p><ol><li>Settings → set your gym name, GST and printing.</li><li>Items → edit membership plans and add products.</li><li>Parties → add members; Sale → bill a membership.</li><li>Gym → renewals due & check-in.</li></ol><p class="mute">Back up your data regularly from Sync, Share &amp; Backup.</p>`,'','s')}
+function helpModal(){modal('Help',`<p><b>Getting started</b></p><ol><li>Settings → set your store name, GST and printing.</li><li>Items → add your products and opening stock.</li><li>Sale or POS → make a bill; add a new customer from the customer box.</li><li>Purchase → add stock; add a new supplier from the party box.</li></ol><p class="mute">Back up your data regularly from Sync, Share &amp; Backup.</p>`,'','s')}
 /* lock */
 function lockApp(){if(!S().passOn||!S().passcode)return toast('Enable a passcode in Settings → General first',1);showLock()}
 function showLock(){const d=document.createElement('div');d.className='lock';d.id='lockscr';d.innerHTML=`<div>${I('lock',40)}<h3>Enter passcode</h3><input id="lkp" type="password" onkeydown="if(event.key=='Enter')unlock()"><br><br><button class="btn b" onclick="unlock()">Unlock</button></div>`;document.body.append(d);setTimeout(()=>$('lkp').focus(),50)}

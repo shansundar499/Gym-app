@@ -34,11 +34,6 @@ const effQty=(l,it)=>num(l.qty)*(l.unit=='s'&&it&&it.conv?num(it.conv):1)+num(l.
 function applyTxn(t,dir){
  const sg=STK[t.type];
  if(sg&&S().stockMaint)t.lines.forEach(l=>{const it=item(l.itemId);if(it&&it.type=='product')it.stock=+(num(it.stock)+sg*dir*effQty(l,it)).toFixed(4)});}
-/* single source of truth for memberships: rebuilt from the party's sale bills in date order */
-function rebuildMemberships(pid){if(!pid)return;db.memberships=db.memberships.filter(m=>m.partyId!=pid||!m.txnId);
- db.txns.filter(t=>t.type=='sale'&&t.partyId==pid).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:num(a.no)-num(b.no)).forEach(t=>t.lines.forEach(l=>{const it=item(l.itemId);if(!it||!(it.planDays>0))return;
-  const cur=db.memberships.filter(m=>m.partyId==pid).reduce((a,b)=>!a||b.end>a.end?b:a,null),start=cur&&cur.end>=t.date?addDays(cur.end,1):t.date;
-  db.memberships.push({id:uid(),partyId:pid,itemId:it.id,plan:it.name,start,end:addDays(start,it.planDays*Math.max(1,Math.round(num(l.qty)))-1),txnId:t.id})}))}
 /* ================= drafts ================= */
 const DR={list:[],cur:0};
 function mkDraft(type,o={}){
@@ -87,7 +82,7 @@ function txnList(type){
  ${dtable(type,cols,rows,{empty:`<div style="padding:30px">No Transactions to show<br><span class="mute" style="font-size:14px">You haven't added any transactions yet.</span><br><br><button class="pill p-redS" onclick="newTxn('${type}')">${I('plus',18)} ${T.add}</button></div>`})}</div>`}
 Object.keys(TYPES).forEach(k=>window['R_'+k]=()=>db.txns.filter(t=>t.type==k&&inRange(t.date)).map(t=>[dmy(t.date),noOf(t),t.partyName,TYPES[k].s,t.mode,t.total,t.total-recvdD(t)]));
 function txnMenu(el,id){const t=txn(id),T=TYPES[t.type];menu(el,[['View / Edit',`nav('${t.type}/edit/${id}')`],['Preview / Print',`showPreview('${id}')`],T.conv&&t.status!='converted'?['Convert to '+TYPES[T.conv].s,`convertTxn('${id}')`]:null,['Duplicate',`{const d=draftFromTxn(txn('${id}'),true);DR.list.push(d);DR.cur=DR.list.length-1;nav('${t.type}/new')}`],T.pay&&t.partyId&&t.total-recvdD(t)>.01&&(t.type=='sale'||t.type=='purchase')?['Receive / Make Payment',`payForm('${t.type=='sale'?'payin':'payout'}',null,'${id}')`]:null,['Delete',`delTxn('${id}')`]])}
-function delTxn(id){ask('Delete this transaction? Stock and memberships it created will be reversed.',()=>{const t=txn(id);applyTxn(t,-1);db.txns=db.txns.filter(x=>x.id!=id);rebuildMemberships(t.partyId);log('Deleted '+t.type+' #'+t.no);save();render()})}
+function delTxn(id){ask('Delete this transaction? Stock changes from it will be reversed.',()=>{const t=txn(id);applyTxn(t,-1);db.txns=db.txns.filter(x=>x.id!=id);log('Deleted '+t.type+' #'+t.no);save();render()})}
 const INV_CSS=`.pv{background:#fff;color:#111;font-size:12px;line-height:1.45}.pv table{border-collapse:collapse;width:100%}.pv .bd{border:1px solid #222}.pv .bd td,.pv .bd th{border:1px solid #222;padding:4px 6px}.pv .r{text-align:right}.pv .c{text-align:center}.pv .img{display:inline-block;width:64px;height:48px;background:#ddd;color:#999;font-size:9px;text-align:center;line-height:48px}.pv.t{font:11px/1.35 "Courier New",monospace;max-width:320px;margin:auto;padding:8px}.pv.t hr{border:0;border-top:1px dashed #000;margin:4px 0}.pv.t .row{display:flex;justify-content:space-between;gap:6px}`;
 /* invoice -> PDF (no libraries): HTML -> SVG foreignObject -> canvas -> JPEG -> minimal PDF */
 async function invPdf(id){
@@ -212,7 +207,6 @@ function saveDraft(print,again,share){
  if(lines.some(l=>num(l.price)<0||num(l.dp)<0||num(l.dp)>100))return toast('Check price and discount values',1);
  const buy=d.type.startsWith('purchase'),p=party(d.partyId);
  if((buy||d.credit||d.type=='salereturn')&&!p)return toast(`Please select a ${buy?'party':'customer'}`,1);
- if(d.type=='sale'&&!p&&lines.some(l=>(item(l.itemId)||{}).planDays>0))return toast('Select a member to sell a membership plan',1);
  if(d.type!='sale'&&!buy&&!p&&d.type!='estimate'&&d.type!='proforma')return toast('Please select a customer',1);
  if(c.paid<0||c.paid>c.total+.005)return toast('Amount cannot exceed the total',1);
  if(d.type=='sale'&&!p&&c.paid<c.total-.005)return toast('Cash sale must be paid in full; select a customer for credit',1);
@@ -227,7 +221,7 @@ function saveDraft(print,again,share){
   sub:+c.sub.toFixed(2),disc:+c.disc.toFixed(2),tax:+c.tax.toFixed(2),bdP:num(d.bdP),bdA:num(d.bdA),bd:+c.bd.toFixed(2),addChg:num(d.addChg),addLbl:d.addLbl,round:d.round,ro:c.ro,total:c.total,paid:T.pay?+c.paid.toFixed(2):0,mode:d.mode,credit:d.credit,
   terms:d.termsOn?d.terms:'',desc:d.descOn?d.desc:'',img:d.img,doc:d.doc,firmId:t?t.firmId:db.firmId,billNo:d.billNo,poNo:d.poNo,due:d.due,eway:d.eway,from:d.from,pos:d.pos,status:t?t.status:'open',remarks:d.remarks};
  if(!t)db.txns.push(rec);else Object.assign(t,rec);
- applyTxn(rec,1);if(rec.type=='sale'){rebuildMemberships(rec.partyId);if(oldP&&oldP!=rec.partyId)rebuildMemberships(oldP)}if(d.from&&txn(d.from))txn(d.from).status='converted';
+ applyTxn(rec,1);if(d.from&&txn(d.from))txn(d.from).status='converted';
  if(p&&S().loyalty&&d.type=='sale'){p.points=num(p.points)+Math.floor(rec.total/100)-num(d.redeem)}
  log((t?'Edited ':'Created ')+d.type+' #'+rec.no);save();
  DR.list.splice(DR.cur,1);DR.cur=Math.max(0,DR.cur-1);toast(TYPES[d.type].s+' saved');if(share)shareTxn(rec.id);
@@ -343,7 +337,6 @@ function regHtml(t,c){
  const words=c.words?`<div><b>Invoice Amount in Words</b><br>${inWords(t.total,c.words)}</div>`:'';
  const bank=c.bank&&(f.bankName||f.acc||f.upi)?`<div><b>Bank Details:</b><br>${f.bankName?'Bank Name: '+esc(f.bankName)+'<br>':''}${f.acc?'Account No.: '+esc(f.acc)+'<br>':''}${f.ifsc?'IFSC code: '+esc(f.ifsc)+'<br>':''}${f.upi?'UPI: '+esc(f.upi):''}</div>`:'';
  const sig=c.sig?`<div style="text-align:center">For: ${esc(f.name)}<br>${f.sign?`<img src="${f.sign}" style="height:50px">`:t._sample?'<span class="img" style="margin:6px 0">Image</span>':'<div style="height:40px"></div>'}<br>Authorized Signatory</div>`:'';
- const mem=db.memberships.filter(m=>m.txnId==t.id).map(m=>`${esc(m.plan)}: ${dmy(m.start)} to ${dmy(m.end)}`).join('<br>');
  const afs=S().af.map((a,i)=>a.on&&a.print&&p['af'+i]?`${esc(a.name)}: ${esc(p['af'+i])}`:'').filter(Boolean).join('<br>');
  const billTo=`<b>${t.type.startsWith('purchase')?'Bill From':'Bill To'}:</b><br>${esc(S().billingName&&p.billName||t.partyName||'Cash Sale')}<br>${esc(t.billAddr||'')}${t.phone?'<br>Contact No.: '+esc(t.phone):''}${gst&&p.gstin?'<br>GSTIN: '+esc(p.gstin):''}${afs?'<br>'+afs:''}`;
  const shipTo=S().shipping&&(t.shipAddr||p.shipAddr)?`<b>Ship To:</b><br>${esc(t.shipAddr||p.shipAddr)}`:'';
@@ -356,13 +349,13 @@ function regHtml(t,c){
   h=`<div style="font-size:${fs}px">${sp}${lay=='gst2'?`<div style="background:${col};color:#fff;padding:10px 14px;margin:-4px -4px 10px">${co}</div>`:`<div style="display:flex;justify-content:space-between;border-bottom:1px solid ${col};padding-bottom:8px">${co}</div>`}
   <div style="text-align:center;font-size:20px;font-weight:700;color:${col};margin:8px 0">${esc(title)}</div>
   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px"><div>${billTo}</div><div>${shipTo}</div><div class="r">${det}</div></div>${tbl}
-  <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:20px;margin-top:10px"><div>${foot.replace(/<div>/g,'<div style="margin-bottom:8px">')}${words}${mem?`<div><b>Membership</b><br>${mem}</div>`:''}</div><div>${totBox}</div></div>
+  <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:20px;margin-top:10px"><div>${foot.replace(/<div>/g,'<div style="margin-bottom:8px">')}${words}</div><div>${totBox}</div></div>
   <div style="border-top:1px dashed #999;margin-top:14px;padding-top:10px;display:flex;justify-content:space-between">${bank||'<div></div>'}${sig}</div></div>`}
  else{
   h=`<div style="font-size:${fs}px">${sp}${dup}<div class="c" style="font-size:${fs+5}px;font-weight:700;border:1px solid #222;padding:2px">${esc(title)}</div><div class="bd" style="border:1px solid #222;padding:6px;margin-top:-1px">${co}</div>
   <table class="bd" style="margin-top:-1px"><tr><td style="width:50%">${billTo}</td><td>${det}</td></tr>${shipTo?`<tr><td colspan="2">${shipTo}</td></tr>`:''}</table>
   <div style="margin-top:-1px">${tbl}</div>${taxSum}
-  <table class="bd" style="margin-top:-1px"><tr><td style="width:55%;vertical-align:top">${words}${mem?`<br><b>Membership</b><br>${mem}`:''}</td><td style="vertical-align:top">${totBox}</td></tr></table>
+  <table class="bd" style="margin-top:-1px"><tr><td style="width:55%;vertical-align:top">${words}</td><td style="vertical-align:top">${totBox}</td></tr></table>
   ${lay=='land1'||lay=='land2'?`<table class="bd" style="margin-top:-1px"><tr><td style="width:34%;vertical-align:top">${foot||'&nbsp;'}</td><td style="vertical-align:top">${bank||'&nbsp;'}</td><td style="width:26%">${sig}</td></tr></table>`:
   `<table class="bd" style="margin-top:-1px"><tr><td style="width:50%;vertical-align:top">${c.fd&&t.desc?`<b>Description:</b><br>${esc(t.desc)}`:'&nbsp;'}</td><td style="vertical-align:top">${c.ft?`<b>Terms &amp; Conditions:</b><br>${esc(t.terms||f.terms||'')}`:'&nbsp;'}</td></tr><tr><td style="vertical-align:top">${bank||'&nbsp;'}</td><td>${sig}</td></tr></table>`}</div>`}
  return`<div class="pv">${h}</div>`}

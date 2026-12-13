@@ -291,7 +291,7 @@ button:focus-visible,a:focus-visible,.lay .opt:focus-visible,input:focus-visible
  /* bill totals and date filters */
  #page div[style*="min-width:420px"]{min-width:0!important;width:100%}
  .rowset input[id^="t_"]{flex:0 1 150px;min-width:0;width:auto!important}
- .sel{flex-wrap:wrap;height:auto;min-height:42px;max-width:100%;border-radius:14px}.sel input[type=date]{width:145px}
+ .sel:has(input[type=date]){flex-wrap:wrap;height:auto;min-height:42px;max-width:100%;border-radius:14px}.sel input[type=date]{width:145px}
 }
 @media(max-width:700px){
  #page div[style*="width:240px"],#page div[style*="width:160px"],#page div[style*="width:220px"],#page div[style*="width:260px"]{width:100%!important;margin-left:0!important}
