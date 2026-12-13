@@ -186,16 +186,16 @@ function render(){
  SC.forEach(([sel,y])=>{const e=document.querySelector(sel);if(e)e.scrollTop=y});
 }
 function shell(r){
- $('appbar').innerHTML=`<span class="logo">${I('dumb',20)} GymDesk</span><span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Switch / add firm','firmMenu(event)'],['Backup now','backupNow()'],['Lock app','lockApp()']])" data-dd>Company</span><span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing, stock, memberships and attendance for your gym. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
+ $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span><span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Switch / add firm','firmMenu(event)'],['Backup now','backupNow()'],['Lock app','lockApp()']])" data-dd>Company</span><span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing, stock, memberships and attendance for your gym. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
  const cur=r.pg=='sale'||r.pg=='purchase'?r.pg:r.pg;const N=NAV();
  let h=`<div class="omni" onclick="omni()">Open Anything (Ctrl+F)</div>`;
  N.forEach(n=>{
   if(n.sub){const open=UI.open[n.id]||n.sub.some(s=>s[0].split('/')[0]==r.pg&&(r.pg!='parties'||true)&&s[0]==r.full.split('/').slice(0,s[0].split('/').length).join('/'));
-   h+=`<div class="nv ${open&&n.sub.some(s=>s[0]==r.pg)?'on':''}" onclick="UI.open['${n.id}']=!${open};render()">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${I(open?'chevU':'chevD',16)}</div>`;
+   h+=`<div class="nv grp ${open&&n.sub.some(s=>s[0]==r.pg)?'on':''}" onclick="UI.open['${n.id}']=!${open};render()">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${I(open?'chevU':'chevD',16)}</div>`;
    if(open)n.sub.forEach(s=>{const act=s[0]==r.pg||s[0]==r.pg+'/'+r.a;h+=`<div class="nv sub ${act?'on':''}" onclick="nav('${s[0]}')"><span>${s[1]}</span><span class="sp"></span>${s[2]?`<span class="pl" onclick="event.stopPropagation();PLUS['${s[2]}']()">${I('plus',18)}</span>`:''}</div>`});
   }else h+=`<div class="nv ${r.pg==n.id?'on':''}" onclick="nav('${n.go||n.id}')">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${n.plus?`<span class="pl" onclick="event.stopPropagation();PLUS['${n.plus}']()">${I('plus',18)}</span>`:''}</div>`});
  h+=`<div class="foot"><div class="firm" onclick="firmMenu(event)" data-dd><i>${esc(firm().name[0]||'G').toUpperCase()}</i><span style="flex:1">${esc(firm().name)}</span>${I('chevR',16)}</div></div>`;
- $('side').innerHTML=h;$('side').classList.remove('open');
+ $('side').innerHTML=h;
  $('hdr').innerHTML=`<div class="biz"><b></b><input id="bizname" placeholder="Enter Business Name" value="${firm().name=='My Gym'?'':esc(firm().name)}" onchange="firm().name=this.value.trim()||'My Gym';save();render()"></div>
  <button class="pill p-red" onclick="newTxn('sale')">${I('plus',18)} Add Sale</button><button class="pill p-blue" onclick="newTxn('purchase')">${I('plus',18)} Add Purchase</button>
  <button class="round" data-dd onclick="menu(this,[['Add Party','partyForm()'],['Add Item','itemForm()'],['Payment-In','payForm(\\'payin\\')'],['Payment-Out','payForm(\\'payout\\')'],['Add Expense','payForm(\\'expense\\')'],['Check-in a member','nav(\\'attendance\\')'],['POS Bill','nav(\\'pos\\')']])">${I('plus',22)}</button><span style="border-left:1px solid #ddd;height:26px"></span>
@@ -223,6 +223,8 @@ function backupNow(){db.settings.lastBackup=new Date().toLocaleString();db.setti
 function boot(){
  if(!location.hash)location.hash='#/home';
  addEventListener('hashchange',render);
+ /* phone menu: the button toggles it; picking a page or tapping outside closes it (groups just expand) */
+ addEventListener('click',e=>{const side=$('side');if(e.target.closest('#burger'))side.classList.toggle('open');else if(!e.target.closest('#side')||e.target.closest('.nv:not(.grp),.omni,.firm'))side.classList.remove('open')},true);
  addEventListener('keydown',e=>{
   if(e.key=='Escape'){closeModal();ddClose();if($('prev').classList.contains('show'))closePrev()}
   if(e.ctrlKey&&e.key.toLowerCase()=='f'&&route().pg!='pos'){e.preventDefault();omni()}
