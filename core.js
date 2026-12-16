@@ -38,7 +38,7 @@ const partTot=()=>({qty:true,dec:true,recv:true,bal:true,curBal:false,tax:true,s
 const defPrint=()=>({
  regular:{layout:'tally',color:'#8e8ae6',def:true,rep:true,name:true,logo:true,addr:true,email:true,phone:true,gstin:true,paper:'A4',orient:'Portrait',nameSize:'Large',textSize:'Medium',dup:false,top:0,it:partItems(),tot:partTot(),words:'Indian',fd:true,ft:true,bank:true,sig:true},
  thermal:{theme:1,def:false,size:3,chars:48,type:'Text Printing',bold:true,cut:false,drawer:false,extra:0,copies:1,name:true,logo:true,addr:true,email:true,phone:true,gstin:true,it:partItems(),tot:partTot(),words:'Indian',fd:true,ft:true},
- names:{sale:'Tax Invoice',estimate:'Estimate',proforma:'Proforma Invoice',saleorder:'Sale Order',challan:'Delivery Challan',salereturn:'Credit Note',purchase:'Purchase Bill',purchaseorder:'Purchase Order',purchasereturn:'Debit Note',payin:'Payment Receipt',payout:'Payment Voucher',expense:'Expense'}});
+ names:{sale:'Tax Invoice',estimate:'Estimate',proforma:'Proforma Invoice',saleorder:'Sale Order',challan:'Delivery Challan',salereturn:'Credit Note',purchase:'Purchase Order',purchaseorder:'Purchase Order',purchasereturn:'Debit Note',payin:'Payment Receipt',payout:'Payment Voucher',expense:'Expense'}});
 const PREFIXES=()=>({sale:'INV-',purchase:'PRC-',estimate:'EST-',proforma:'PRF-',saleorder:'SO-',challan:'DC-',salereturn:'CN-',purchaseorder:'PO-',purchasereturn:'DN-',payin:'REC-',payout:'PAY-',expense:'EXP-',income:'INC-'});
 function defSettings(){return{
  passOn:false,passcode:'',cur:'₹',dec:2,gstinOn:true,negStock:false,blockItems:false,blockParties:false,
@@ -69,9 +69,10 @@ if(!db.settings.prefMig){const D=PREFIXES(),P=db.settings.prefix;for(const k in 
 if(!db.settings.storeMig){const used=new Set(db.txns.flatMap(t=>(t.lines||[]).map(l=>l.itemId)));db.items=db.items.filter(i=>used.has(i.id)||!(i.planDays>0||i.name=='Personal Training Session'));db.parties.forEach(p=>{if(p.type=='member')p.type='customer'});db.firms.forEach(f=>{if(f.name=='My Gym')f.name='My Store';if(f.terms=='Membership fees are non-refundable and non-transferable.')f.terms='Thank you for doing business with us!'});db.cats=db.cats.filter(c=>!['Memberships','Training'].includes(c)||db.items.some(i=>i.cat==c));db.settings.widgets={low:true};delete db.offer;db.settings.storeMig=true}
 /* a shop sells no memberships or gym services: drop those items (bills keep their own copy of name and price) */
 if(!db.settings.noGymItems){const gym=['Personal Training Session','Day Pass','Admission Fee'];db.items=db.items.filter(i=>!(i.planDays>0||(i.type=='service'&&gym.includes(i.name))));db.cats=db.cats.filter(c=>!['Memberships','Training'].includes(c)||db.items.some(i=>i.cat==c));delete db.memberships;delete db.attendance;db.settings.noGymItems=true}
+if(db.settings.print?.names?.purchase=='Purchase Bill')db.settings.print.names.purchase='Purchase Order';
 const S=()=>db.settings;
-let _FM=null;const save=()=>{_FM=null;try{localStorage.setItem(LS,JSON.stringify(db))}catch(e){}};
-const log=m=>{if(S().audit){db.audit.push({t:new Date().toISOString(),m});if(db.audit.length>500)db.audit.shift()}};
+let _FM=null,save=()=>{_FM=null;try{localStorage.setItem(LS,JSON.stringify(db))}catch(e){}};
+const log=m=>{if(S().audit){const by=me(),op=opr();db.audit.push({t:new Date().toISOString(),m:op&&by&&op.id!=by.id?op.name+' (on '+by.name+' login): '+m:by?by.name+': '+m:m});if(db.audit.length>5000)db.audit.shift()}};
 const firm=()=>db.firms.find(f=>f.id==db.firmId)||db.firms[0];
 const party=id=>db.parties.find(p=>p.id==id);
 const item=id=>db.items.find(i=>i.id==id);
@@ -101,16 +102,15 @@ function modeBalance(name){let b=0,mv=[];
 
 /* ================= ui state / helpers ================= */
 const UI={per:'month',from:'',to:'',firm:'all',q:'',f:{},fshow:{},open:{},tab:{},rep:'sale',zoom:1};
-const CB=[];const cb=f=>'CB['+(CB.push(f)-1)+'](event)';
-const xls=(n,h,r)=>`<span class="xls" onclick="${cb(()=>csvOut(n,h,typeof r=='function'?r():r))}">xls</span>`;
+const CB=[];const cb=f=>typeof f=='string'?f:'CB['+(CB.push(f)-1)+'](event)';/* menu items pass code as text, buttons pass functions */
+const xls=(n,h,r)=>`<span class="xls" onclick="${cb(()=>xlsxOut(n,h,typeof r=='function'?r():r))}">xls</span>`;
 function setPer(v){const n=new Date(),y=n.getFullYear(),m=n.getMonth(),d=(a,b,c)=>iso(new Date(a,b,c));
  const map={today:[today(),today()],week:[addDays(today(),-6),today()],month:[d(y,m,1),d(y,m+1,0)],last:[d(y,m-1,1),d(y,m,0)],quarter:[d(y,Math.floor(m/3)*3,1),d(y,Math.floor(m/3)*3+3,0)],year:[d(y,0,1),d(y,11,31)],all:['2000-01-01','2999-12-31']};
  if(map[v])[UI.from,UI.to]=map[v];UI.per=v}
 setPer('month');
 const inRange=d=>d>=UI.from&&d<=UI.to;
 function filterBar(extra=''){const o=(v,t)=>`<option value="${v}" ${UI.per==v?'selected':''}>${t}</option>`;
- return`<div class="fbar"><b>Filter by :</b><span class="sel"><select onchange="setPer(this.value);render()">${o('today','Today')}${o('week','This Week')}${o('month','This Month')}${o('last','Last Month')}${o('quarter','This Quarter')}${o('year','This Year')}${o('all','All Time')}${o('custom','Custom')}</select>${I('chevD',16)}<span style="border-left:1px solid #b9cdea;height:24px"></span>${I('cal',18)}<input id="df" type="date" value="${UI.from}" onchange="UI.from=this.value;UI.per='custom';render()"> To <input id="dt" type="date" value="${UI.to}" onchange="UI.to=this.value;UI.per='custom';render()"></span>
- <span class="sel"><select onchange="UI.firm=this.value;render()"><option value="all">All Firms</option>${db.firms.map(f=>`<option value="${f.id}" ${UI.firm==f.id?'selected':''}>${esc(f.name)}</option>`).join('')}</select>${I('chevD',16)}</span>${extra}</div>`}
+ return`<div class="fbar"><b>Filter by :</b><span class="sel"><select onchange="setPer(this.value);render()">${o('today','Today')}${o('week','This Week')}${o('month','This Month')}${o('last','Last Month')}${o('quarter','This Quarter')}${o('year','This Year')}${o('all','All Time')}${o('custom','Custom')}</select>${I('chevD',16)}<span style="border-left:1px solid #b9cdea;height:24px"></span>${I('cal',18)}<input id="df" type="date" value="${UI.from}" onchange="UI.from=this.value;UI.per='custom';render()"> To <input id="dt" type="date" value="${UI.to}" onchange="UI.to=this.value;UI.per='custom';render()"></span>${extra}</div>`}
 const inFirm=t=>UI.firm=='all'||!t.firmId||t.firmId==UI.firm;
 /* generic table with per-column filters */
 function dtable(id,cols,rows,opt={}){
@@ -122,12 +122,45 @@ function dtable(id,cols,rows,opt={}){
  <tbody>${data.map(r=>`<tr ${r.click?`style="cursor:pointer" onclick="${r.click}"`:''} class="${r.cls||''}">${r.h.map((h,i)=>`<td class="${cols[i].r?'r':''}">${h}</td>`).join('')}</tr>`).join('')}</tbody>
  ${opt.foot?`<tfoot><tr>${opt.foot.map((h,i)=>`<td class="${cols[i].r?'r':''}" style="font-weight:600">${h}</td>`).join('')}</tr></tfoot>`:''}</table></div>`}
 const row=(v,h,extra={})=>({v,h:h||v.map(x=>esc(x)),...extra});
-function csvOut(name,head,rows){const q=v=>`"${String(v??'').replace(/<[^>]*>/g,'').replace(/"/g,'""')}"`;
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));a.download=name.replace(/\W+/g,'_')+'.csv';a.click()}
+/* ================= Excel (.xlsx) files: a zip of XML parts, written and read without libraries ================= */
+const CRC=[...Array(256)].map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+function zipStore(files){const enc=new TextEncoder(),out=[],dir=[];let off=0;
+ const le=(...f)=>{const b=[];for(let i=0;i<f.length;i+=2)for(let k=0;k<f[i];k++)b.push(f[i+1]>>>(8*k)&255);return new Uint8Array(b)};
+ for(const [name,text] of files){const n=enc.encode(name),d=enc.encode(text);let c=-1;for(const x of d)c=CRC[(c^x)&255]^(c>>>8);c=(c^-1)>>>0;
+  const common=[2,20,2,0x800,2,0,2,0,2,0x21,4,c,4,d.length,4,d.length,2,n.length,2,0];
+  out.push(le(4,0x04034b50,...common),n,d);dir.push(le(4,0x02014b50,2,20,...common,2,0,2,0,2,0,4,0,4,off),n);off+=30+n.length+d.length}
+ const size=dir.reduce((s,a)=>s+a.length,0);return[...out,...dir,le(4,0x06054b50,2,0,2,0,2,files.length,2,files.length,4,size,4,off,2,0)]}
+const xEsc=s=>s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const colName=i=>(i>25?colName((i/26|0)-1):'')+String.fromCharCode(65+i%26);
+function xlsxParts(name,head,rows){const all=[head,...rows],clean=v=>String(v??'').replace(/<[^>]*>/g,'');
+ const cell=(v,r,c)=>{const ref=colName(c)+(r+1),s=clean(v);
+  if(r&&typeof v=='number'&&isFinite(v))return`<c r="${ref}"><v>${v}</v></c>`;
+  if(r&&/^\d{4}-\d\d-\d\d$/.test(s))return`<c r="${ref}" s="2"><v>${Date.parse(s)/864e5+25569}</v></c>`;
+  return`<c r="${ref}" t="inlineStr"${r?'':' s="1"'}><is><t xml:space="preserve">${xEsc(s)}</t></is></c>`};
+ const widths=head.map((_,c)=>Math.min(50,Math.max(10,...all.map(r=>clean(r[c]).length+3))));
+ const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/',T='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+ const rel=(id,type,to)=>`<Relationship Id="${id}" Type="${R}/${type}" Target="${to}"/>`;
+ return[['[Content_Types].xml',`${X}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`],
+ ['_rels/.rels',`${X}<Relationships xmlns="${P}relationships">${rel('rId1','officeDocument','xl/workbook.xml')}</Relationships>`],
+ ['xl/workbook.xml',`${X}<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="${xEsc(name.replace(/[\[\]:*?\/\\]/g,' ').slice(0,31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+ ['xl/_rels/workbook.xml.rels',`${X}<Relationships xmlns="${P}relationships">${rel('rId1','worksheet','worksheets/sheet1.xml')}${rel('rId2','styles','styles.xml')}</Relationships>`],
+ ['xl/styles.xml',`${X}<styleSheet xmlns="${M}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>`],
+ ['xl/worksheets/sheet1.xml',`${X}<worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${all.map((r,i)=>`<row r="${i+1}">${r.map((v,c)=>cell(v,i,c)).join('')}</row>`).join('')}</sheetData></worksheet>`]]}
+function xlsxOut(name,head,rows){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(zipStore(xlsxParts(name,head,rows)),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=name.replace(/\W+/g,'_')+'.xlsx';a.click()}
+/* first sheet of an .xlsx file as rows of text */
+async function xlsxRows(buf){const v=new DataView(buf),parts={};let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!=0x06054b50)e--;if(e<0)throw new Error('not a zip');
+ for(let n=v.getUint16(e+10,true),p=v.getUint32(e+16,true);n--;){const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),local=v.getUint32(p+42,true),name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl));
+  const start=local+30+v.getUint16(local+26,true)+v.getUint16(local+28,true),data=new Blob([new Uint8Array(buf,start,size)]);
+  parts[name]=()=>method?new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():data.text();p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
+ const xml=async n=>new DOMParser().parseFromString(await parts[n](),'application/xml'),tags=(el,t)=>[...el.getElementsByTagName(t)],text=el=>tags(el,'t').map(t=>t.textContent).join('');
+ const shared=parts['xl/sharedStrings.xml']?tags(await xml('xl/sharedStrings.xml'),'si').map(text):[];
+ const sheet=Object.keys(parts).filter(n=>/^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0];
+ return tags(await xml(sheet),'row').map(r=>{const out=[];tags(r,'c').forEach((c,i)=>{const col=(c.getAttribute('r')||'').replace(/\d/g,''),at=col?[...col].reduce((s,ch)=>s*26+ch.charCodeAt(0)-64,0)-1:i,t=c.getAttribute('t'),val=c.getElementsByTagName('v')[0]?.textContent??'';
+   out[at]=t=='s'?shared[+val]:t=='inlineStr'?text(c):t||val===''?val:String(Number(val))});return Array.from(out,x=>x??'')}).filter(r=>r.some(x=>x!==''))}
 function csvParse(t){const out=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);c='';if(r.some(x=>x!==''))out.push(r);r=[]}else c+=ch}
  if(c!==''||r.length){r.push(c);out.push(r)}return out}
 /* popups */
-function dd(el,html,w){const r=el.getBoundingClientRect(),d=$('dd');d.innerHTML=html;d.style.cssText=`display:block;left:${Math.min(r.left,innerWidth-(w||280)-10)}px;top:${r.bottom+2}px;min-width:${Math.max(r.width,w||200)}px`;if(r.bottom+340>innerHeight)d.style.top=Math.max(4,r.top-Math.min(340,d.scrollHeight)-2)+'px'}
+function dd(el,html,w){const z=+document.body.style.zoom||1,b=el.getBoundingClientRect(),r={left:b.left/z,top:b.top/z,bottom:b.bottom/z,width:b.width/z},vw=innerWidth/z,vh=innerHeight/z,d=$('dd');d.innerHTML=html;d.style.cssText=`display:block;left:${Math.min(r.left,vw-(w||280)-10)}px;top:${r.bottom+2}px;min-width:${Math.max(r.width,w||200)}px`;if(r.bottom+340>vh)d.style.top=Math.max(4,r.top-Math.min(340,d.scrollHeight)-2)+'px'}
 const ddClose=()=>{$('dd').style.display='none'};
 document.addEventListener('mousedown',e=>{if(!e.target.closest('#dd')&&!e.target.closest('[data-dd]'))ddClose()});
 function menu(el,items){dd(el,items.filter(Boolean).map(([t,f])=>`<div class="di" onmousedown="ddClose();${cb(f)}">${t}</div>`).join(''),190)}
@@ -151,12 +184,13 @@ function setPath(o,p,v){const k=p.split('.');const l=k.pop();const t=k.reduce((a
 const NAV=()=>{const s=S();return[
  {id:'home',ic:'home',t:'Home'},
  {id:'items',ic:'bag',t:'Items',plus:'item',go:'items'},
- {id:'sale',ic:'file',t:'Sale',sub:[['sale','Sale Invoices','sale'],s.modEstimate&&['estimate','Estimate/ Quotation','estimate'],s.modProforma&&['proforma','Proforma Invoice','proforma'],['payin','Payment-In','payin'],s.modOrder&&['saleorder','Sale Order','saleorder'],s.modChallan&&['challan','Delivery Challan','challan'],['salereturn','Sale Return/ Credit Note','salereturn'],['pos','POS']].filter(Boolean)},
- {id:'purchase',ic:'cart',t:'Purchase & Expense',sub:[['purchase','Purchase Bills','purchase'],['payout','Payment-Out','payout'],['expense','Expenses','expense'],s.modOrder&&['purchaseorder','Purchase Order','purchaseorder'],['purchasereturn','Purchase Return/ Debit Note','purchasereturn']].filter(Boolean)},
+ {id:'sale',ic:'file',t:'Sale',sub:[['sale','Sale Invoices','sale'],s.modEstimate&&['estimate','Estimate/ Quotation','estimate'],['payin','Payment-In','payin'],['salereturn','Sale Return/ Credit Note','salereturn'],['pos','POS']].filter(Boolean)},
+ {id:'purchase',ic:'cart',t:'Purchase & Expense',sub:[['purchase','Purchase Order','purchase'],['payout','Payment-Out','payout'],['expense','Expenses','expense'],/* orders saved before purchase orders added stock: kept until each is received */db.txns.some(t=>t.type=='purchaseorder'&&t.status!='converted')&&['purchaseorder','Old Orders (not received)'],['purchasereturn','Purchase Return/ Debit Note','purchasereturn']].filter(Boolean)},
  {id:'cash',ic:'bank',t:'Cash & Bank',sub:[['banks','Bank Accounts'],['cashinhand','Cash In Hand'],['cheques','Cheques']]},
  {id:'reports',ic:'chart',t:'Reports',go:'reports'},
  {id:'sync',ic:'sync',t:'Sync, Share & Backup',sub:[['backup','Backup & Restore'],['backup/auto','Auto Backup'],['backup/audit','Audit Trail']]},
  {id:'util',ic:'tool',t:'Utilities',sub:[['utilities','Import Items'],['utilities/biz','Set Up My Business'],['utilities/barcode','Barcode Generator'],['utilities/bulk','Update Items In Bulk'],['utilities/parties','Import Parties']]},
+ {id:'users',ic:'user',t:'Users'},
  {id:'settings',ic:'gear',t:'Settings',go:'settings'}]};
 const route=()=>{const [,pg='home',a,b]=location.hash.slice(1).split('/');return{pg,a,b,full:location.hash.slice(2)}};
 const PLUS={party:()=>partyForm(),item:()=>itemForm(),sale:()=>newTxn('sale'),estimate:()=>newTxn('estimate'),proforma:()=>newTxn('proforma'),payin:()=>payForm('payin'),saleorder:()=>newTxn('saleorder'),challan:()=>newTxn('challan'),salereturn:()=>newTxn('salereturn'),purchase:()=>newTxn('purchase'),payout:()=>payForm('payout'),expense:()=>payForm('expense'),purchaseorder:()=>newTxn('purchaseorder'),purchasereturn:()=>newTxn('purchasereturn')};
@@ -169,47 +203,109 @@ function render(){
  /* keep scroll position when the same screen is redrawn */
  const key=r.pg+'/'+(r.a||''),keep=(sel,same)=>{const e=document.querySelector(sel);return same&&e?[sel,e.scrollTop]:null};
  const SC=[keep('#page',key==LASTR.key),keep('.set .sc',key==LASTR.key),keep('.lp',r.pg==LASTR.pg),keep('.rl',r.pg==LASTR.pg),keep('.set .sn',r.pg==LASTR.pg),keep('#side',true)].filter(Boolean);LASTR={key,pg:r.pg};
+ superMig();applyZoom();
+ if(!me()||needStaff()){['appbar','side','hdr','page'].forEach(i=>$(i).innerHTML='');showLogin();return}
+ $('lockscr')?.remove();document.body.classList.toggle('staff',!isAdmin());
+ if(r.pg!='home'&&!allowed(r.pg,r.a)){nav('home');return}
  const pg=r.pg;const full=pg=='settings'||pg=='pos';
  shell(r);
  const fn=R[pg]||R.home;$('page').innerHTML=fn(r.a,r.b);
  if(R['after_'+pg])R['after_'+pg](r.a,r.b);
  if(KEEP){const e=$(KEEP.id);if(e){e.focus();try{e.setSelectionRange(KEEP.s,KEEP.e)}catch(x){}}}
- document.body.style.zoom=S().zoom/100;
  SC.forEach(([sel,y])=>{const e=document.querySelector(sel);if(e)e.scrollTop=y});
 }
 function shell(r){
- $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span><span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Switch / add firm','firmMenu(event)'],['Backup now','backupNow()'],['Lock app','lockApp()']])" data-dd>Company</span><span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
- const cur=r.pg=='sale'||r.pg=='purchase'?r.pg:r.pg;const N=NAV();
+ $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span>${isAdmin()?`<span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Backup now','backupNow()']])" data-dd>Company</span>`:''}<span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
+ const cur=r.pg=='sale'||r.pg=='purchase'?r.pg:r.pg;const adm=isAdmin(),N=NAV().map(n=>adm||!n.sub?n:{...n,sub:n.sub.filter(s=>allowed(...s[0].split('/')))}).filter(n=>adm||(n.sub?n.sub.length:allowed(n.go||n.id)));
  let h=`<div class="omni" onclick="omni()">Open Anything (Ctrl+F)</div>`;
  N.forEach(n=>{
   if(n.sub){const open=UI.open[n.id]||n.sub.some(s=>s[0].split('/')[0]==r.pg&&(r.pg!='parties'||true)&&s[0]==r.full.split('/').slice(0,s[0].split('/').length).join('/'));
    h+=`<div class="nv grp ${open&&n.sub.some(s=>s[0]==r.pg)?'on':''}" onclick="UI.open['${n.id}']=!${open};render()">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${I(open?'chevU':'chevD',16)}</div>`;
    if(open)n.sub.forEach(s=>{const act=s[0]==r.pg||s[0]==r.pg+'/'+r.a;h+=`<div class="nv sub ${act?'on':''}" onclick="nav('${s[0]}')"><span>${s[1]}</span><span class="sp"></span>${s[2]?`<span class="pl" onclick="event.stopPropagation();PLUS['${s[2]}']()">${I('plus',18)}</span>`:''}</div>`});
-  }else h+=`<div class="nv ${r.pg==n.id?'on':''}" onclick="nav('${n.go||n.id}')">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${n.plus?`<span class="pl" onclick="event.stopPropagation();PLUS['${n.plus}']()">${I('plus',18)}</span>`:''}</div>`});
- h+=`<div class="foot"><div class="firm" onclick="firmMenu(event)" data-dd><i>${esc(firm().name[0]||'G').toUpperCase()}</i><span style="flex:1">${esc(firm().name)}</span>${I('chevR',16)}</div></div>`;
+  }else h+=`<div class="nv ${r.pg==n.id?'on':''}" onclick="nav('${n.go||n.id}')">${I(n.ic,22)}<span>${n.t}</span><span class="sp"></span>${n.plus&&can('stock')?`<span class="pl" onclick="event.stopPropagation();PLUS['${n.plus}']()">${I('plus',18)}</span>`:''}</div>`});
+ h+=`<div class="foot"><div class="firm"><i>${esc(firm().name[0]||'G').toUpperCase()}</i><span style="flex:1">${esc(firm().name)}</span></div><div class="who">${I('user',16)}<span>${esc(me().name)}${opr()?' · '+esc(opr().name):''}</span></div><div class="who">${me().role=='admin'&&db.users.some(u=>u.role=='staff')?'<a onclick="changeStaff()">Change staff</a>':''}<a onclick="nav('account')">My Account</a><a onclick="logout()">Log out</a></div></div>`;
  $('side').innerHTML=h;
- $('hdr').innerHTML=`<div class="biz"><b></b><input id="bizname" placeholder="Enter Business Name" value="${firm().name=='My Store'?'':esc(firm().name)}" onchange="firm().name=this.value.trim()||'My Store';save();render()"></div>
- <button class="pill p-red" onclick="newTxn('sale')">${I('plus',18)} Add Sale</button><button class="pill p-blue" onclick="newTxn('purchase')">${I('plus',18)} Add Purchase</button>
- <button class="round" data-dd onclick="menu(this,[['Add Item','itemForm()'],['Payment-In','payForm(\\'payin\\')'],['Payment-Out','payForm(\\'payout\\')'],['Add Expense','payForm(\\'expense\\')'],['POS Bill','nav(\\'pos\\')']])">${I('plus',22)}</button><span style="border-left:1px solid #ddd;height:26px"></span>
- <button class="ib" data-dd onclick="menu(this,[['Settings','nav(\\'settings\\')'],['Backup now','backupNow()'],['Lock app','lockApp()']])">${I('dots',22)}</button>`;
+ $('hdr').innerHTML=`<div class="biz"><b></b><input id="bizname" ${isAdmin()?'':'readonly'} placeholder="Enter Business Name" value="${firm().name=='My Store'?'':esc(firm().name)}" onchange="firm().name=this.value.trim()||'My Store';save();render()"></div>
+ <button class="pill p-red" onclick="newTxn('sale')">${I('plus',18)} Add Sale</button><button class="pill p-blue ${can('purchase')?'':'adm'}" onclick="newTxn('purchase')">${I('plus',18)} Add Purchase Order</button>
+ <button class="round" data-dd onclick="menu(this,[can('stock')&&['Add Item','itemForm()'],['Payment-In','payForm(\\'payin\\')'],can('purchase')&&['Payment-Out','payForm(\\'payout\\')'],can('purchase')&&['Add Expense','payForm(\\'expense\\')'],['POS Bill','nav(\\'pos\\')']])">${I('plus',22)}</button><span style="border-left:1px solid #ddd;height:26px"></span>
+ <button class="ib adm" data-dd onclick="menu(this,[['Settings','nav(\\'settings\\')'],['Backup now','backupNow()']])">${I('dots',22)}</button>`;
 }
-function firmMenu(e){const el=e.currentTarget||e.target;dd(el,db.firms.map(f=>`<div class="di" onmousedown="ddClose();db.firmId='${f.id}';save();render()"><span>${f.id==db.firmId?'✓ ':''}${esc(f.name)}</span></div>`).join('')+`<div class="di" style="color:var(--blue)" onmousedown="ddClose();addFirm()">+ Add new firm</div>`,230)}
-function addFirm(){modal('Add Firm',fld('fn_name','Firm name *'),`<button class="btn" onclick="closeModal()">Cancel</button><button class="btn b" onclick="{const n=fv('fn_name').trim();if(!n)return toast('Enter firm name',1);const f={...firm(),id:uid(),name:n,logo:'',sign:''};db.firms.push(f);db.firmId=f.id;save();closeModal();render()}">Save</button>`,'s')}
 function omni(){modal('Open Anything',`<input id="om" placeholder="Search parties, items, invoices, pages…" oninput="omniGo(this.value)" autofocus><div id="omr" style="margin-top:10px"></div>`,'');setTimeout(()=>$('om')&&$('om').focus(),50)}
 function omniOpen(h){closeModal();const m=h.match(/^(payin|payout|expense|income)\/edit\/(.+)$/);if(m)payForm(m[1],m[2]);else nav(h)}
 function omniGo(q){q=q.toLowerCase();if(!q){$('omr').innerHTML='';return}const res=[];
- [['Home','home'],['Items','items'],['Sale Invoices','sale'],['POS','pos'],['Purchase Bills','purchase'],['Reports','reports'],['Settings','settings'],['Expenses','expense'],['Bank Accounts','banks']].forEach(([t,h])=>t.toLowerCase().includes(q)&&res.push([t,'Page',h]));
+ [['Home','home'],['Items','items'],['Sale Invoices','sale'],['POS','pos'],['Purchase Order','purchase'],['Reports','reports'],['Settings','settings'],['Expenses','expense'],['Bank Accounts','banks']].forEach(([t,h])=>t.toLowerCase().includes(q)&&res.push([t,'Page',h]));
  db.parties.filter(p=>p.name.toLowerCase().includes(q)||(p.phone||'').includes(q)).slice(0,6).forEach(p=>res.push([p.name,'Party','parties/'+p.id]));
  db.items.filter(i=>i.name.toLowerCase().includes(q)||(i.code||'').includes(q)).slice(0,6).forEach(i=>res.push([i.name,'Item','items/'+i.id]));
  db.txns.filter(t=>(t.partyName||t.cat||'').toLowerCase().includes(q)||noOf(t).toLowerCase().includes(q)).slice(0,6).forEach(t=>res.push([`${TYPES[t.type].s} ${noOf(t)} – ${t.partyName||t.cat||''}`,'Txn',t.type+'/edit/'+t.id]));
  $('omr').innerHTML=res.map(([t,k,h])=>`<div class="di" style="padding:10px 4px;cursor:pointer;display:flex;justify-content:space-between;border-bottom:1px solid #eee" onclick="omniOpen('${h}')"><span>${esc(t)}</span><span class="mute">${k}</span></div>`).join('')||'<div class="empty">No results</div>'}
-const SC=[['Ctrl+F','Open anything'],['Ctrl+T','New bill (POS)'],['Ctrl+W','Close bill tab'],['Ctrl+P','Save & print (POS)'],['Ctrl+M','Other / credit payments (POS)'],['Ctrl+F (POS)','Full breakup'],['F2','Change quantity'],['F3','Item discount'],['F4','Remove item'],['F6','Change unit'],['F8','Additional charges'],['F9','Bill discount'],['F11','Search customer'],['F12','Remarks'],['Esc','Close dialog']];
+const SC=[['Ctrl+F','Open anything'],['Alt+N','New bill (POS)'],['Alt+W','Close bill tab'],['Ctrl+P','Save & print (POS)'],['Ctrl+M','Other / credit payments (POS)'],['Ctrl+F (POS)','Full breakup'],['F2','Change quantity'],['F3','Item discount'],['F4','Remove item'],['F6','Change unit'],['F8','Additional charges'],['F9','Bill discount'],['F10','Loyalty points'],['F11','Search customer'],['F12','Remarks'],['Esc','Close dialog']];
 function shortcuts(){modal('Shortcuts',`<table class="tb">${SC.map(s=>`<tr><td><b>${s[0]}</b></td><td>${s[1]}</td></tr>`).join('')}</table>`,'','s')}
 function helpModal(){modal('Help',`<p><b>Getting started</b></p><ol><li>Settings → set your store name, GST and printing.</li><li>Items → add your products and opening stock.</li><li>Sale or POS → make a bill; add a new customer from the customer box.</li><li>Purchase → add stock; add a new supplier from the party box.</li></ol><p class="mute">Back up your data regularly from Sync, Share &amp; Backup.</p>`,'','s')}
-/* lock */
-function lockApp(){if(!S().passOn||!S().passcode)return toast('Enable a passcode in Settings → General first',1);showLock()}
-function showLock(){const d=document.createElement('div');d.className='lock';d.id='lockscr';d.innerHTML=`<div>${I('lock',40)}<h3>Enter passcode</h3><input id="lkp" type="password" onkeydown="if(event.key=='Enter')unlock()"><br><br><button class="btn b" onclick="unlock()">Unlock</button></div>`;document.body.append(d);setTimeout(()=>$('lkp').focus(),50)}
-function unlock(){if(fv('lkp')==S().passcode){$('lockscr').remove()}else toast('Wrong passcode',1)}
+/* ================= users and login ================= */
+/* ponytail: logins are checked in the browser, so they keep honest staff to their screens but do not protect the data from someone with access to the computer; a server with a database is needed for that */
+const me=()=>(db.users||[]).find(u=>u.id==sessionStorage.getItem('gd.uid'));
+const isSuper=()=>me()?.role=='super';
+const isAdmin=()=>isSuper()||me()?.role=='admin';
+/* the staff member working under the shared admin login, for the audit trail ('?' = still to sign in) */
+const opr=()=>(db.users||[]).find(u=>u.id==sessionStorage.getItem('gd.op'));
+const needStaff=()=>me()?.role=='admin'&&sessionStorage.getItem('gd.op')=='?';
+const ROLE={super:'Super Admin',admin:'Admin',staff:'Staff'};
+/* accounts made before there was a super admin: the first admin becomes it */
+const superMig=()=>{const L=db.users||[];if(L.length&&!L.some(u=>u.role=='super')){const a=L.find(u=>u.role=='admin');if(a){a.role='super';save()}}};
+const STAFF=['home','items','parties','sale','estimate','proforma','payin','saleorder','challan','salereturn','pos','account'];
+/* extra roles the admin can tick for a staff member, each opening more screens; settings, users, backup and audit stay admin only */
+const PERMS={purchase:['Purchases & expenses',['purchase','purchaseorder','purchasereturn','payout','expense']],stock:['Add & change items and stock',[]],cash:['Cash & bank',['banks','cashinhand','cheques']],reports:['Reports',['reports']],delete:['Delete bills, items & customers',[]],tools:['Utilities (import, barcodes, bulk update)',['utilities']]};
+const can=k=>isAdmin()||!!me()?.perms?.includes(k);
+const allowed=(pg,a)=>isAdmin()||STAFF.includes(pg)||!(pg=='utilities'&&a=='biz')&&Object.keys(PERMS).some(k=>can(k)&&PERMS[k][1].includes(pg));
+const pwHash=async(pw,salt)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+pw)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+function showLogin(){if($('lockscr'))return;const mode=!(db.users||[]).length?'first':needStaff()?'staff':'login',d=document.createElement('div');d.className='lock';d.id='lockscr';
+ const inp=(id,label,type='text')=>`<input id="${id}" type="${type}" placeholder="${label}" aria-label="${label}" autocomplete="off" required>`;
+ const title={first:'Create super admin',staff:'Staff sign-in',login:'Log in'}[mode],go={first:'Create account',staff:'Continue',login:'Log in'}[mode],fn={first:'firstAdmin()',staff:'staffSignIn()',login:'login()'}[mode];
+ d.innerHTML=`<div>${I('lock',40)}<h3>${title}</h3>${mode=='staff'?'<p class="mute">Admin is logged in. Enter your own staff username and password.</p>':''}<form onsubmit="event.preventDefault();${fn}">${mode=='first'?inp('lg_name','Your name'):''}${inp('lg_user','Username')}${inp('lg_pw','Password','password')}${mode=='first'?inp('lg_pw2','Repeat password','password'):''}<button class="btn b" type="submit">${go}</button></form>${mode=='staff'?'<p><a onclick="logout()" style="cursor:pointer">Log out</a></p>':''}</div>`;
+ document.body.append(d);setTimeout(()=>d.querySelector('input').focus(),50)}
+function signIn(u){sessionStorage.setItem('gd.uid',u.id);$('lockscr')?.remove();
+ if(u.role=='admin'&&db.users.some(x=>x.role=='staff')){sessionStorage.setItem('gd.op','?');return render()}
+ sessionStorage.removeItem('gd.op');log('Logged in');save();nav('home');autoBackup()}
+async function firstAdmin(){const name=fv('lg_name').trim(),user=fv('lg_user').trim(),pw=fv('lg_pw');
+ if(!name||!user)return toast('Enter your name and a username',1);if(pw.length<4)return toast('Password needs at least 4 characters',1);if(pw!=fv('lg_pw2'))return toast('The two passwords do not match',1);
+ const salt=uid(),u={id:uid(),name,user,role:'super',salt,hash:await pwHash(pw,salt)};db.users=[u];signIn(u)}
+async function checkLogin(){const user=fv('lg_user').trim().toLowerCase(),u=(db.users||[]).find(u=>u.user.toLowerCase()==user);
+ return u&&u.hash==await pwHash(fv('lg_pw'),u.salt)?u:null}
+async function login(){const u=await checkLogin();if(!u)return toast('Wrong username or password',1);signIn(u)}
+async function staffSignIn(){const u=await checkLogin();if(!u||u.role!='staff')return toast('Wrong staff username or password',1);
+ sessionStorage.setItem('gd.op',u.id);$('lockscr')?.remove();log('Staff signed in');save();nav('home');autoBackup()}
+function changeStaff(){closeModal();ddClose();sessionStorage.setItem('gd.op','?');render()}
+function logout(){sessionStorage.removeItem('gd.uid');sessionStorage.removeItem('gd.op');localStorage.setItem('gd.logout',Date.now());location.hash='#/home';location.reload()}
+const canEdit=u=>isSuper()||u.role=='staff'||u.id==me().id;
+/* roles the logged-in person may give this account */
+const rolesFor=u=>u&&u.role!='staff'?[u.role]:isSuper()&&!db.users.some(x=>x.role=='admin')?['staff','admin']:['staff'];
+R.users=()=>`<div class="box" style="margin-top:6px"><div class="toolbar"><h2>Users</h2><button class="btn o" onclick="userForm()">${I('plus',16)} Add User</button></div><table class="tb"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th></th></tr></thead><tbody>${(db.users||[]).filter(u=>isSuper()||u.role!='super').map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.user)}</td><td>${ROLE[u.role]}${u.perms?.length?`<div class="mute">+ ${u.perms.map(k=>PERMS[k]?.[0]).join(', ')}</div>`:''}</td><td class="r">${canEdit(u)?`<button class="btn sm" onclick="userForm('${u.id}')">Edit</button> `:''}${canEdit(u)&&u.role!='super'&&u.id!=me().id?`<button class="btn sm dn" onclick="delUser('${u.id}')">Delete</button>`:''}</td></tr>`).join('')}</tbody></table><p class="mute">${isSuper()?'There is one Super Admin and one Admin.':'There is one Admin.'} After the Admin logs in, a staff member signs in so the audit trail shows who did what. Staff can make sales, take payments and look up items and customers; edit a staff user to give extra roles.</p></div>`;
+function userForm(id){const u=(db.users||[]).find(u=>u.id==id);if(u&&!canEdit(u))return toast('Only the Super Admin can edit this user',1);
+ modal(id?'Edit User':'Add User',`<div class="fg">${fld('us_name','Name *',u?.name||'')}${fld('us_user','Username *',u?.user||'','text','autocomplete="off"')}${fld('us_pw',id?'New password (blank keeps the old one)':'Password *','','password','autocomplete="new-password"')}${sel('us_role','Role',rolesFor(u).map(r=>[r,ROLE[r]]),u?.role||'staff')}${!u||u.role=='staff'?`<div class="full"><label>Extra roles for staff (sales and POS are always included)</label>${Object.entries(PERMS).map(([k,[n]])=>`<label class="chk"><input type="checkbox" class="us_perm" value="${k}" ${u?.perms?.includes(k)?'checked':''}> ${n}</label>`).join('')}</div>`:''}</div>`,`<button class="btn" onclick="closeModal()">Cancel</button><button class="btn b" onclick="saveUser('${id||''}')">Save</button>`,'s')}
+async function saveUser(id){const old=(db.users||[]).find(u=>u.id==id),name=fv('us_name').trim(),user=fv('us_user').trim(),pw=fv('us_pw'),role=fv('us_role');
+ if(!isAdmin()||old&&!canEdit(old)||!rolesFor(old).includes(role))return toast('You are not allowed to make this change',1);
+ if(!name||!user)return toast('Enter a name and a username',1);
+ if(db.users.some(u=>u.id!=id&&u.user.toLowerCase()==user.toLowerCase()))return toast('That username is already used',1);
+ if((!old||pw)&&pw.length<4)return toast('Password needs at least 4 characters',1);
+ const u={...(old||{id:uid()}),name,user,role,perms:role=='staff'?[...document.querySelectorAll('.us_perm:checked')].map(e=>e.value):[]};if(pw){u.salt=uid();u.hash=await pwHash(pw,u.salt)}
+ if(old)Object.assign(db.users.find(x=>x.id==id),u);else db.users.push(u);log((old?'Edited':'Added')+' user '+user);save();closeModal();render();toast('User saved')}
+function delUser(id){const u=db.users.find(u=>u.id==id);if(!u||u.id==me().id||u.role=='super'||!canEdit(u))return;ask('Delete the user "'+esc(u.name)+'"? They will no longer be able to log in.',()=>{db.users=db.users.filter(x=>x.id!=id);log('Deleted user '+u.user);save();render()})}
+/* my account: screen zoom and password of the person working */
+const who=()=>opr()||me();
+const applyZoom=()=>{const z=me()&&!needStaff()&&innerWidth>1000?(who().zoom||75)/100:1;document.body.style.zoom=z;document.documentElement.style.setProperty('--z',z)};
+function setZoom(v){who().zoom=+v;save();render()}
+R.account=()=>`<div class="box" style="margin-top:6px;max-width:520px"><h2 style="margin-top:0">My Account</h2><p><b>${esc(who().name)}</b> <span class="mute">(${esc(who().user)} · ${ROLE[who().role]})</span></p>
+ <div class="fld"><label for="ac_zoom">Screen zoom (computer screens)</label><select id="ac_zoom" onchange="setZoom(this.value)">${[50,60,70,75,80,90,100,110,125].map(z=>`<option value="${z}" ${z==(who().zoom||75)?'selected':''}>${z}%</option>`).join('')}</select></div>
+ <h3>Change password</h3><form onsubmit="event.preventDefault();changePw()" style="display:grid;gap:10px">${fld('ac_old','Current password','','password','autocomplete="current-password" required')}${fld('ac_new','New password','','password','autocomplete="new-password" required')}${fld('ac_new2','Repeat new password','','password','autocomplete="new-password" required')}<button class="btn b" type="submit">Change password</button></form></div>`;
+async function changePw(){const u=who(),pw=fv('ac_new');
+ if(u.hash!=await pwHash(fv('ac_old'),u.salt))return toast('Current password is wrong',1);if(pw.length<4)return toast('Password needs at least 4 characters',1);if(pw!=fv('ac_new2'))return toast('The two new passwords do not match',1);
+ u.salt=uid();u.hash=await pwHash(pw,u.salt);log('Changed own password');save();render();toast('Password changed')}
+/* admin-only actions: staff get a message instead */
+function guardStaff(){const no=()=>toast('You do not have permission for this. Ask the admin.',1);
+ const need={stock:['itemForm','adjustForm','setActive','catForm','unitForm','unitConv','delUnit'],delete:['delTxn','delParty','delItem'],admin:['delTax','backupNow','userForm','delUser']};
+ for(const k in need)need[k].forEach(n=>{const f=window[n];if(f)window[n]=(...a)=>can(k)?f(...a):no()});
+ const pf=window.payForm;window.payForm=(type,...a)=>type=='payin'||can(type=='payout'||type=='expense'?'purchase':'admin')?pf(type,...a):no()}
+const autoBackup=()=>{if(isAdmin()&&S().autoBackup&&S().lastBackupDay!=today())setTimeout(()=>backupNow(),1500)};
 /* backup */
 function backupNow(){db.settings.lastBackup=new Date().toLocaleString();db.settings.lastBackupDay=today();save();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download=`gymdesk-backup-${today()}.json`;a.click();toast('Backup downloaded');if(route().pg=='backup'||route().pg=='settings')render()}
 function boot(){
@@ -218,9 +314,14 @@ function boot(){
  /* phone menu: the button toggles it; picking a page or tapping outside closes it (groups just expand) */
  addEventListener('click',e=>{const side=$('side');if(e.target.closest('#burger'))side.classList.toggle('open');else if(!e.target.closest('#side')||e.target.closest('.nv:not(.grp),.omni,.firm'))side.classList.remove('open')},true);
  addEventListener('keydown',e=>{
+  if($('lockscr'))return;/* no shortcuts behind the passcode screen */
   if(e.key=='Escape'){closeModal();ddClose();if($('prev').classList.contains('show'))closePrev()}
-  if(e.ctrlKey&&e.key.toLowerCase()=='f'&&route().pg!='pos'){e.preventDefault();omni()}
+  if(e.ctrlKey&&e.key.toLowerCase()=='f'&&route().pg!='pos'){e.preventDefault();if(!$('modal').classList.contains('show'))omni()}/* never replace an open form */
   if(route().pg=='pos'&&R.posKey)R.posKey(e)});
- render();if(S().passOn&&S().passcode)showLock();
- if(S().autoBackup&&S().lastBackupDay!=today()){/* auto backup on first open each day */setTimeout(()=>{backupNow()},1500)}
+ addEventListener('resize',applyZoom);
+ /* other open windows: pick up their saved data so none overwrites another; logging out logs out all */
+ addEventListener('storage',e=>{if(e.key=='gd.logout'){sessionStorage.removeItem('gd.uid');sessionStorage.removeItem('gd.op');location.reload()}else if(e.key==LS&&e.newValue){db=JSON.parse(e.newValue);_FM=null;render()}});
+ /* browsers allow full screen only after a click or key press, so ask on the first one (and again after Esc) */
+ addEventListener('click',e=>{if(!document.fullscreenElement&&!e.target.closest('input,select,label,[onclick*="hare"]'))document.documentElement.requestFullscreen?.().catch(()=>{})});
+ guardStaff();render();autoBackup()
 }
