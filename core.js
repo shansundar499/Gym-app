@@ -215,7 +215,7 @@ function render(){
  SC.forEach(([sel,y])=>{const e=document.querySelector(sel);if(e)e.scrollTop=y});
 }
 function shell(r){
- $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span>${isAdmin()?`<span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Backup now','backupNow()']])" data-dd>Company</span>`:''}<span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span>`;
+ $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span>${isAdmin()?`<span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Backup now','backupNow()']])" data-dd>Company</span>`:''}<span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span><span class="sp"></span><span class="barout" onclick="logout()">${esc(me().name)} · <b>Log out</b></span>`;
  const cur=r.pg=='sale'||r.pg=='purchase'?r.pg:r.pg;const adm=isAdmin(),N=NAV().map(n=>adm||!n.sub?n:{...n,sub:n.sub.filter(s=>allowed(...s[0].split('/')))}).filter(n=>adm||(n.sub?n.sub.length:allowed(n.go||n.id)));
  let h=`<div class="omni" onclick="omni()">Open Anything (Ctrl+F)</div>`;
  N.forEach(n=>{
