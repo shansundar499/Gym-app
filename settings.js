@@ -122,7 +122,6 @@ R.utilities=(k,a)=>{
  if(k=='barcode')return h('Barcode Generator')+barcodePage();
  if(k=='bulk')return h('Update Items In Bulk')+bulkPage();
  if(k=='parties')return h('Import Parties')+importBox('parties');
- if(k=='biz')return h('Set Up My Business')+`<div class="box"><p style="max-width:560px">Add common gym products (supplements, accessories) to your item list. Existing items with the same name are skipped.</p><button class="btn b" onclick="presetItems()">Add ${SAMPLE_ITEMS.length} products</button> <button class="btn" onclick="nav('settings/general')">Business details</button></div>`;
  return h('Import Items')+importBox('items')};
 function importBox(kind){const it=kind=='items';
  return`<div class="imp"><div class="o on"><div style="font-size:21px;margin-bottom:10px">${I('download',40)}</div><b style="font-size:19px">Import from Excel file</b><p class="mute">${it?'Columns: Name, Type (product/service), Code, HSN, Sale price, Purchase price, GST %, Stock, Min stock':'Columns: Name, Phone, Email, Type (customer/supplier/other), GSTIN, State, Address, Opening balance'}</p><button class="btn b" onclick="importCsv('${kind}')">Choose file</button></div>
@@ -162,6 +161,7 @@ function bulkSave(){if(!can('stock'))return toast('You do not have permission fo
  if(S().negStock&&ids.some(id=>num(BULK[id].stock)<0))return toast('Stock cannot go negative',1);
  for(const id of ids){const i=item(id),c=BULK[id];
   if('cat'in c)i.cat=c.cat;
+  if('unit'in c){i.unit=c.unit;if(!c.unit||c.unit==i.unit2){i.unit2='';i.conv=0}}
   if('taxId'in c){const t=taxOf(c.taxId);i.taxId=t.id;i.gst=t.rate}
   for(const f of['sale','buy','min'])if(f in c&&c[f]!=='')i[f]=num(c[f]);
   if('stock'in c&&c.stock!==''&&i.type=='product'){const q=+(num(c.stock)-num(i.stock)).toFixed(4);if(q){i.stock=num(c.stock);db.stockLog.push({id:uid(),itemId:id,date:today(),qty:q,price:num(i.buy),note:'Bulk update'})}}}
@@ -170,13 +170,13 @@ function bulkPage(){UI.bq=UI.bq||'';const q=UI.bq.toLowerCase(),list=db.items.fi
  const val=(i,f,cur)=>BULK[i.id]&&f in BULK[i.id]?BULK[i.id][f]:cur;
  const box=(i,f,cur,w,off)=>`<input type="number" step="any" style="width:${w}px;text-align:right" value="${esc(val(i,f,num(cur)))}" ${off?'disabled':''} oninput="bulkSet('${i.id}','${f}',this.value)">`;
  return`<div class="box"><div class="toolbar"><div class="srch" style="max-width:300px">${I('search',16)}<input id="q" placeholder="Filter items" value="${esc(UI.bq)}" oninput="UI.bq=this.value;render()"></div><span class="mute">Change values, then click Save.</span><span class="sp"></span><b id="bk_n" class="bad">${bulkCount()}</b><button class="btn b" onclick="bulkSave()">Save changes</button></div>
- <div style="overflow:auto"><table class="tb"><thead><tr><th>Item</th><th>Type</th><th>Category</th><th class="r">Stock</th><th class="r">Sale price</th><th class="r">Purchase price</th><th>Tax</th><th class="r">Min stock</th></tr></thead><tbody>${list.map(i=>{const sv=i.type=='service';return`<tr><td>${esc(i.name)}</td><td>${i.type}</td><td><select onchange="bulkSet('${i.id}','cat',this.value)"><option value=""></option>${opts(db.cats,val(i,'cat',i.cat))}</select></td><td>${sv?'-':box(i,'stock',i.stock,90)}</td><td>${box(i,'sale',i.sale,110)}</td><td>${box(i,'buy',i.buy,110,sv)}</td><td><select onchange="bulkSet('${i.id}','taxId',this.value)">${db.taxes.map(t=>`<option value="${t.id}" ${t.id==val(i,'taxId',i.taxId)?'selected':''}>${esc(t.name)}</option>`).join('')}</select></td><td>${box(i,'min',i.min,90,sv)}</td></tr>`}).join('')}</tbody></table></div></div>`}
+ <div style="overflow:auto"><table class="tb"><thead><tr><th>Item</th><th>Type</th><th>Category</th><th class="r">Current stock</th><th class="r">New stock</th><th>Unit</th><th class="r">Sale price</th><th class="r">Purchase price</th><th>Tax</th><th class="r">Min stock</th></tr></thead><tbody>${list.map(i=>{const sv=i.type=='service';return`<tr><td>${esc(i.name)}</td><td>${i.type}</td><td><select onchange="bulkSet('${i.id}','cat',this.value)"><option value=""></option>${opts(db.cats,val(i,'cat',i.cat))}</select></td><td class="r"><b class="${!sv&&num(i.stock)<=num(i.min)?'bad':''}">${sv?'-':fq(i.stock)}</b></td><td>${sv?'-':box(i,'stock',i.stock,90)}</td><td><select onchange="bulkSet('${i.id}','unit',this.value)"><option value=""></option>${db.units.map(u=>`<option value="${esc(u.name)}" ${u.name==val(i,'unit',i.unit)?'selected':''}>${esc(u.name)} (${esc(u.short)})</option>`).join('')}</select></td><td>${box(i,'sale',i.sale,110)}</td><td>${box(i,'buy',i.buy,110,sv)}</td><td><select onchange="bulkSet('${i.id}','taxId',this.value)">${db.taxes.map(t=>`<option value="${t.id}" ${t.id==val(i,'taxId',i.taxId)?'selected':''}>${esc(t.name)}</option>`).join('')}</select></td><td>${box(i,'min',i.min,90,sv)}</td></tr>`}).join('')}</tbody></table></div></div>`}
 R.after_settings=()=>{const p=document.querySelector('.prev'),v=p&&p.firstElementChild;if(v&&!v.classList.contains('t')){v.style.width='794px';v.style.zoom=Math.min(1,(p.clientWidth-24)/794)}};
 /* ================= BACKUP ================= */
 R.backup=(k)=>{
  const tabs=`<div class="tabs sm rd" style="background:#fff;padding:0 14px">${[['','Backup & Restore'],['auto','Auto Backup'],['audit','Audit Trail']].map(([a,t])=>`<a class="${(k||'')==a?'on':''}" onclick="nav('backup${a?'/'+a:''}')">${t}</a>`).join('')}</div>`;
  let body='';
- if(k=='audit')body=`<div class="box"><div class="toolbar"><h2>Audit trail</h2><span class="mute">Last ${db.audit.length} actions</span></div>${dtable('au',[{h:'When'},{h:'Action'}],[...db.audit].reverse().map(a=>row([a.t.replace('T',' ').slice(0,19),a.m])),{empty:'Nothing recorded yet'})}</div>`;
+ if(k=='audit')body=`<div class="box"><div class="toolbar"><h2>Audit trail</h2><span class="mute">Last ${db.audit.length} actions</span>${isSuper()&&db.audit.length?`<span class="sp"></span><button class="btn" onclick="auditAll()">Select all</button><button class="btn b" onclick="auditDel()">Delete selected</button>`:''}</div>${dtable('au',[...(isSuper()?[{h:'Select',nf:1}]:[]),{h:'When'},{h:'Action'}],[...db.audit].reverse().map(a=>{const w=a.t.replace('T',' ').slice(0,19);if(!isSuper())return row([w,a.m]);a.id=a.id||uid();return row(['',w,a.m],[`<input type="checkbox" ${AUSEL.has(a.id)?'checked':''} onchange="this.checked?AUSEL.add('${a.id}'):AUSEL.delete('${a.id}')">`,w,esc(a.m)])}),{empty:'Nothing recorded yet'})}</div>`;
  else if(k=='auto')body=`<div class="box"><h2>Auto backup</h2><p style="max-width:600px">A browser app cannot write to a folder silently. With auto backup on, a backup file is <b>downloaded the first time you open the app each day</b>. Keep those files somewhere safe (a cloud drive folder works well).</p>${tg('autoBackup','Download a backup automatically each day',0,1)}<p class="mute">Last backup: ${esc(S().lastBackup||'never')}</p></div>`;
  else body=`<div class="imp"><div class="o on"><div style="margin-bottom:10px">${I('download',40)}</div><b style="font-size:19px">Backup now</b><p class="mute">Download all your data as one file.<br>Last backup: ${esc(S().lastBackup||'never')}</p><button class="btn b" onclick="backupNow()">Download backup</button></div>
  <div class="o"><div style="margin-bottom:10px">${I('file',40)}</div><b style="font-size:19px">Restore from backup</b><p class="mute">Replaces ALL current data with the file's contents.</p><button class="btn r" onclick="restoreBackup()">Choose backup file</button></div></div>`;
@@ -184,3 +184,15 @@ R.backup=(k)=>{
 function restoreBackup(){fileText('.json,application/json',t=>{let o;try{o=JSON.parse(t)}catch(e){return toast('This is not a valid backup file',1)}
  if(!o||o.v!=2||!Array.isArray(o.txns)||!o.settings||!Array.isArray(o.parties))return toast('This backup is from an incompatible version',1);
  ask(`Restore this backup? It has ${o.parties.length} parties and ${o.txns.length} transactions, and will REPLACE everything currently saved.`,()=>{db=o;save();toast('Backup restored');nav('home');render()})})}
+
+/* audit trail clean-up, Super Admin only; the database refuses it from anyone else */
+const AUSEL=new Set();
+function auditAll(){const all=db.audit.every(a=>AUSEL.has(a.id));AUSEL.clear();if(!all)db.audit.forEach(a=>AUSEL.add(a.id));render()}
+function auditDel(){if(!isSuper())return;const ids=db.audit.filter(a=>AUSEL.has(a.id)).map(a=>a.id);if(!ids.length)return toast('Tick the entries to delete first',1);
+ ask('Permanently delete '+ids.length+' audit trail entr'+(ids.length==1?'y':'ies')+'? This cannot be undone.',async()=>{
+  try{if(typeof rpc=='function'){await queue;
+    for(let i=0;i<ids.length;i+=300)await rpc('push',{ops:ids.slice(i,i+300).map(id=>({k:'audit',i:id,del:true}))});
+    if((await api('/rest/v1/rec?select=id&kind=eq.audit&deleted=eq.false&id=eq.'+encodeURIComponent(ids[0]))).length)throw new Error('the database is not updated yet. Run setup.sql again in Supabase');
+    ids.forEach(id=>snap.delete('audit|'+id))}
+   db.audit=db.audit.filter(a=>!AUSEL.has(a.id));AUSEL.clear();save();render();toast(ids.length+' deleted')}
+  catch(e){toast('Not deleted: '+e.message,1)}})}

@@ -189,7 +189,7 @@ const NAV=()=>{const s=S();return[
  {id:'cash',ic:'bank',t:'Cash & Bank',sub:[['banks','Bank Accounts'],['cashinhand','Cash In Hand'],['cheques','Cheques']]},
  {id:'reports',ic:'chart',t:'Reports',go:'reports'},
  {id:'sync',ic:'sync',t:'Sync, Share & Backup',sub:[['backup','Backup & Restore'],['backup/auto','Auto Backup'],['backup/audit','Audit Trail']]},
- {id:'util',ic:'tool',t:'Utilities',sub:[['utilities','Import Items'],['utilities/biz','Set Up My Business'],['utilities/barcode','Barcode Generator'],['utilities/bulk','Update Items In Bulk'],['utilities/parties','Import Parties']]},
+ {id:'util',ic:'tool',t:'Utilities',sub:[['utilities','Import Items'],['utilities/barcode','Barcode Generator'],['utilities/bulk','Update Items In Bulk'],['utilities/parties','Import Parties']]},
  {id:'users',ic:'user',t:'Users'},
  {id:'settings',ic:'gear',t:'Settings',go:'settings'}]};
 const route=()=>{const [,pg='home',a,b]=location.hash.slice(1).split('/');return{pg,a,b,full:location.hash.slice(2)}};
@@ -215,7 +215,7 @@ function render(){
  SC.forEach(([sel,y])=>{const e=document.querySelector(sel);if(e)e.scrollTop=y});
 }
 function shell(r){
- $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span>${isAdmin()?`<span onclick="menu(this,[['Edit business profile','nav(\\'utilities/biz\\')'],['Backup now','backupNow()']])" data-dd>Company</span>`:''}<span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span><span class="sp"></span><span class="barout" onclick="logout()">${esc(me().name)} · <b>Log out</b></span>`;
+ $('appbar').innerHTML=`<button id="burger" aria-label="Open menu">☰</button><span class="logo">${I('dumb',20)} GymDesk</span>${isAdmin()?`<span onclick="menu(this,[['Edit business profile','nav(\\'settings\\')'],['Backup now','backupNow()']])" data-dd>Company</span>`:''}<span onclick="helpModal()">Help</span><span onclick="modal('Versions','<p><b>GymDesk 2.0</b></p><p>Billing and stock for your store. Data is stored in this browser; use Backup regularly.</p>','','s')">Versions</span><span onclick="shortcuts()">Shortcuts</span><span onclick="location.reload()">${I('sync',16)}</span><span class="sp"></span><span class="barout" onclick="logout()">${esc(me().name)} · <b>Log out</b></span>`;
  const cur=r.pg=='sale'||r.pg=='purchase'?r.pg:r.pg;const adm=isAdmin(),N=NAV().map(n=>adm||!n.sub?n:{...n,sub:n.sub.filter(s=>allowed(...s[0].split('/')))}).filter(n=>adm||(n.sub?n.sub.length:allowed(n.go||n.id)));
  let h=`<div class="omni" onclick="omni()">Open Anything (Ctrl+F)</div>`;
  N.forEach(n=>{
@@ -312,7 +312,7 @@ function boot(){
  if(!location.hash)location.hash='#/home';
  addEventListener('hashchange',render);
  /* phone menu: the button toggles it; picking a page or tapping outside closes it (groups just expand) */
- addEventListener('click',e=>{const side=$('side');if(e.target.closest('#burger'))side.classList.toggle('open');else if(!e.target.closest('#side')||e.target.closest('.nv:not(.grp),.omni,.firm'))side.classList.remove('open')},true);
+ addEventListener('click',e=>{const side=$('side');if(e.target.closest('#burger,#bmenu'))side.classList.toggle('open');else if(!e.target.closest('#side')||e.target.closest('.nv:not(.grp),.omni,.firm'))side.classList.remove('open')},true);
  addEventListener('keydown',e=>{
   if($('lockscr'))return;/* no shortcuts behind the passcode screen */
   if(e.key=='Escape'){closeModal();ddClose();if($('prev').classList.contains('show'))closePrev()}
@@ -322,6 +322,24 @@ function boot(){
  /* other open windows: pick up their saved data so none overwrites another; logging out logs out all */
  addEventListener('storage',e=>{if(e.key=='gd.logout'){sessionStorage.removeItem('gd.uid');sessionStorage.removeItem('gd.op');location.reload()}else if(e.key==LS&&e.newValue){db=JSON.parse(e.newValue);_FM=null;render()}});
  /* browsers allow full screen only after a click or key press, so ask on the first one (and again after Esc) */
- addEventListener('click',e=>{if(!document.fullscreenElement&&!e.target.closest('input,select,label,[onclick*="hare"]'))document.documentElement.requestFullscreen?.().catch(()=>{})});
+ addEventListener('click',e=>{if(!phone()&&!document.fullscreenElement&&!e.target.closest('input,select,label,[onclick*="hare"]'))document.documentElement.requestFullscreen?.().catch(()=>{})});
  guardStaff();render();autoBackup()
 }
+
+/* ---------- phone layout: bottom bar, and tables shown as cards ---------- */
+const phone=()=>innerWidth<=700;
+function phoneUI(){
+ let nb=$('bnav');if(!nb){nb=document.createElement('nav');nb.id='bnav';document.body.append(nb)}
+ const pg=route().pg;document.body.dataset.pg=pg;
+ $('appbar').dataset.t={home:'GymDesk',items:'Items',sale:'Sales',pos:'New Bill',purchase:'Purchases',expense:'Expenses',reports:'Reports',users:'Users',settings:'Settings',banks:'Bank Accounts'}[pg]||'GymDesk';
+ const h=$('side').innerHTML?[['home','home','Home'],['sale','rcpt','Bills'],['pos','plus','New Bill'],['items',NAV().find(n=>n.id=='items').ic,'Items']].filter(x=>x[0]=='home'||allowed(x[0])).map(([p,ic,t])=>`<button class="${p==pg?'on':''} ${p=='pos'?'main':''}" onclick="nav('${p}')">${I(ic,22)}<span>${t}</span></button>`).join('')+`<button id="bmenu"><b>☰</b><span>Menu</span></button>`:'';
+ if(nb.dataset.h!==h){nb.dataset.h=h;nb.innerHTML=h}
+ if(!phone())return;
+ /* each cell is labelled with its column heading so a row can be read as a card */
+ for(const t of document.querySelectorAll('table.tb,table.ftb')){const head=t.tHead&&t.tHead.rows;if(!head)continue;
+  const names=[];for(const th of head[0].cells){const n=th.innerText.split('\n')[0].trim();if(th.colSpan==2)names.push(n+' %',n+' amount');else names.push(n)}
+  if(t.classList.contains('tb')){if(names.length<4)continue;t.classList.add('cards')}
+  for(const tr of t.tBodies[0]?t.tBodies[0].rows:[])[...tr.cells].forEach((td,i)=>{if(tr.cells.length>1&&!td.dataset.l)td.dataset.l=names[i]||''})}
+ if(pg=='pos')for(const b of document.querySelectorAll('#page *'))for(const n of b.childNodes)if(n.nodeType==3&&/\[(F\d+|(Alt|Ctrl)\+\w)\]|^Alt\+W$/.test(n.textContent))n.textContent=n.textContent.replace(/\s*\[(F\d+|(Alt|Ctrl)\+\w)\]|^Alt\+W$/g,'')
+}
+new MutationObserver(()=>{if($('side'))phoneUI()}).observe(document.body,{childList:true,subtree:true});
